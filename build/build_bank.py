@@ -323,3 +323,5 @@ def write(name,s): (ROOT/"build"/name).write_text(s)
 write("source_transcript.txt","\n".join(f"P{i}\t{s}" for i,s in enumerate(texts) if s)+"\n"+"\n".join(f"图{i}\n"+"\n".join(v) for i,v in ocr.items()))
 write("audit_report.md",f"# 校对记录\n\n原件 SHA256：{hashlib.sha256(arg.source.read_bytes()).hexdigest()}\n\n正文 {len(paras)} 段，图片 OCR {len(images)} 张。段号从 P0 开始。\n\n入库 {len(groups)} 题，{dict(collections.Counter(q['type'] for q in groups))}。原始候选 {len(bank)}，合并出处 {sum(q['frequency']-1 for q in groups)} 次，改编条目（合并前）{sum(q['origin']=='考点改编' for q in bank)}。考频指资料出现次数。\n\n开放题关键词用于复习，不是官方评分细则。源题答案保留并做局部纠错，尚未逐题对照指定版本教材。OCR 及改编干扰项仍需校读。\n\n[辛亥革命百周年](https://www.cppcc.gov.cn/zxww/xinhai100/shouye/index.shtml) · [三大法宝](https://www.12371.cn/2024/11/25/ARTI1732507261343287.shtml)\n\n## 答案补全和修正\n\n"+"\n".join("- "+x for x in dict.fromkeys(changes))+f"\n\n## 待核片段（{len(review)}）\n\n"+"\n".join(f"- {l} · {r}：{v}" for l,r,v in review))
 print(len(groups),collections.Counter(q["type"] for q in groups),"review",len(review))
+from merge_recall import merge
+merge()

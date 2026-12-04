@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const abc = n => String.fromCharCode(65+n);
 const key = "modern-china-history.v1";
-let bank=[], byId, view="all", list=false, reveal=false, at=0, visible=[];
+let bank=[], byId, view="all", list=true, reveal=false, at=0, visible=[];
 let drafts={}, shown={}, highlights={}, retry={}, frozen=new Set();
 let state={records:{}, auto:true};
 const label = n => n===9 ? "综合 / 跨章" : "第"+n+"章";
@@ -17,6 +17,10 @@ function validate(input){
     if(!r || typeof r!=="object" || (r.ok!==undefined && typeof r.ok!=="boolean") ||
        (r.last!==undefined && (!Array.isArray(r.last) || r.last.some(n=>!Number.isInteger(n)||n<0||n>=q.options.length))))throw Error();
     records[id]={star:!!r.star,wrong:!!r.wrong,errors:Math.max(0,Number(r.errors)||0),ok:r.ok,last:r.last,time:typeof r.time==="string"?r.time:""};
+    if(q.revision && typeof r.ok==="boolean" && Array.isArray(r.last)){
+      const now=r.last.length===q.answer.length && q.answer.every(n=>r.last.includes(n));
+      if(now!==r.ok)Object.assign(records[id],{ok:now,wrong:!now || (input.auto===false && !!r.wrong)});
+    }
   }
   return {records,auto:input.auto!==false};
 }
@@ -24,7 +28,7 @@ function filtered(q){
   const r=state.records[q.id]||{}, term=$("search").value.trim().toLowerCase();
   return (view!=="mistakes" || r.wrong || frozen.has(q.id)) && (view!=="stars" || r.star) &&
     (!$("chapter").value || +$("chapter").value===q.chapter) && (!$("type").value||$("type").value===q.type) &&
-    (!$("freq").checked || q.frequency>=2) && (!term || (q.id+q.stem+q.options.join(" ")).toLowerCase().includes(term)) &&
+    (!$("freq").checked || q.frequency>=2) && (!$("newOnly").checked || q.origin==="补充扫描卷") && (!term || (q.id+q.stem+q.options.join(" ")).toLowerCase().includes(term)) &&
     ({"":true,"未做":r.ok===undefined,"已错":r.ok===false,"已对":r.ok===true,"收藏":r.star}[$("status").value]);
 }
 function card(q){
@@ -54,7 +58,7 @@ function card(q){
   }
   return '<article data-id="'+q.id+'"><div class="meta"><strong>'+q.id+'</strong><span>'+label(q.chapter)+'</span><span>'+q.type+'</span>'+(q.frequency>=2?'<span class="badge" title="在本份资料中的出现次数">资料出现 '+q.frequency+' 次</span>':'')+(r.errors?' · 错 '+r.errors+' 次':'')+'</div><h2>'+esc(q.stem)+'</h2>'+body+'<div class="foot">'+btn("answer",open?"隐藏答案":"查看答案")+btn("star",r.star?"取消收藏":"收藏")+(short?btn("yes","已掌握")+btn("no","未掌握")+(open?btn("mark",highlights[q.id]?"取消高亮":"高亮关键词"):""):"")+(r.wrong?btn("remove","移出错题本"):"")+'</div></article>';
 }
-const batch=20;
+const batch=10;
 function render(){
   visible=bank.filter(filtered);
   if($("order").selectedIndex)visible.sort((a,b)=>(a.type==="简答")-(b.type==="简答") || b.frequency-a.frequency || a.id.localeCompare(b.id));
@@ -67,7 +71,7 @@ function render(){
   $("page").textContent=slice.length?(start+1)+(list?"–"+(start+slice.length):"")+" / "+visible.length:"0 / 0";
   $("prev").disabled=start===0;$("next").disabled=start+slice.length>=visible.length;
   $("prev").textContent=list?"上一页":"上一题";$("next").textContent=list?"下一页":"下一题";
-  $("mode").textContent=list?"单题专注":"顺序列表";$("answers").textContent=reveal?"隐藏全部答案":"显示全部答案";
+  $("mode").textContent=list?"切换为单题":"切换为每页 10 题";$("answers").textContent=reveal?"隐藏全部答案":"显示全部答案";
   for(const id of ["all","stars","mistakes"])$(id).classList.toggle("active",id===view);
 }
 function grade(q,ok,selection=[]){
@@ -99,13 +103,13 @@ $("cards").onclick=e=>{const parent=e.target.closest("article"),button=e.target.
 function move(delta){at+=delta*(list?batch:1);render();$("cards").scrollIntoView({block:"start"})}
 $("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
 $("mode").onclick=()=>{list=!list;render()};$("answers").onclick=()=>{reveal=!reveal;shown={};render()};
-for(const id of ["chapter","type","status","freq","order","search"])$(id).oninput=()=>{at=0;render()};
+for(const id of ["chapter","type","status","freq","newOnly","order","search"])$(id).oninput=()=>{at=0;render()};
 for(const id of ["all","stars","mistakes"])$(id).onclick=()=>{view=id;at=0;frozen.clear();render()};
 function panel(title,body){$("panelTitle").textContent=title;$("inside").innerHTML=body;$("panel").showModal()}
 $("close").onclick=()=>$("panel").close();
 $("drawer").onclick=()=>{
   panel("答题卡",'<p>白色 未做 · 绿 对 · 红 错 · 下划线 收藏</p><div class="grid">'+bank.map(q=>{const r=state.records[q.id]||{};return '<button data-jump="'+q.id+'" class="'+(r.ok===undefined?"":r.ok?"good":"bad")+(r.star?" starred":"")+'">'+q.id+'</button>'}).join("")+'</div>');
-  $("inside").onclick=e=>{if(!e.target.dataset.jump)return;for(const id of ["chapter","type","status","order"])$(id).selectedIndex=0;$("search").value="";$("freq").checked=false;view="all";list=false;at=bank.findIndex(q=>q.id===e.target.dataset.jump);$("panel").close();render();$("cards").scrollIntoView()};
+  $("inside").onclick=e=>{const id=e.target.dataset.jump;if(!id)return;for(const filter of ["chapter","type","status","order"])$(filter).selectedIndex=0;$("search").value="";$("freq").checked=$("newOnly").checked=false;view="all";at=bank.findIndex(q=>q.id===id);$("panel").close();render();document.querySelector('article[data-id="'+id+'"]').scrollIntoView()};
 };
 $("settings").onclick=()=>{
   panel("进度管理",'<label><input id="auto" type="checkbox"> 重做答对后移出错题本</label><button id="export">导出进度 JSON</button> <button id="import">导入进度 JSON</button><input type="file" id="file" hidden accept=".json"> <button id="reset">重置进度</button><p id="feedback" role="status"></p>');
@@ -125,9 +129,10 @@ document.addEventListener("keydown",e=>{
   else if(k==="enter"){e.preventDefault();if(q.type==="多选"&&(retry[q.id]||state.records[q.id]?.ok===undefined))action(q,"submit");else $("next").click()}
 });
 async function init(){
-  try{const response=await fetch("./data/questions.json");if(!response.ok)throw Error();bank=await response.json();byId=new Map(bank.map(q=>[q.id,q]));
+  try{const response=await fetch("./data/questions.json?v=recall1");if(!response.ok)throw Error();bank=await response.json();byId=new Map(bank.map(q=>[q.id,q]));
     try{const saved=localStorage.getItem(key);if(saved)state=validate(JSON.parse(saved))}catch{}
-    for(let i=1;i<=9;i++)$("chapter").add(new Option(label(i),i));render();
+    for(let i=1;i<=9;i++)$("chapter").add(new Option(label(i),i));
+    $("newOnly").checked=new URLSearchParams(location.search).get("set")==="recall";render();
   }catch{$("cards").textContent="题库加载失败。请通过静态服务器访问并刷新页面。"}
 }
 init();
